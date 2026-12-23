@@ -1,5 +1,7 @@
 # apps/core/models.py — shared models used by every app.
 import uuid
+from django.conf import settings
+from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
@@ -70,3 +72,51 @@ class UniqueReferenceMixin:
                 if not clash or attempt == REFERENCE_RETRIES - 1:
                     raise                      # a different rule failed, or we are out of retries
                 self.reference = generate()
+
+
+class AuditLogQuerySet(models.QuerySet):
+    # Append-only: bulk changes would rewrite history, so they are refused outright.
+    def update(self, **kwargs):
+        raise TypeError("Audit log rows cannot be updated.")
+
+    def delete(self):
+        raise TypeError("Audit log rows cannot be deleted.")
+
+
+class AuditLog(models.Model):
+    # Append-only history of every status change (D16). Deliberately not a BaseModel:
+    # no updated_at, no deleted_at, never edited. Write rows only through record_transition().
+    id        = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    actor     = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True, blank=True,            # null = the system (e.g. the request-expiry job)
+        on_delete=models.PROTECT,
+        related_name="audit_logs",
+    )
+    action    = models.CharField(max_length=100)    # e.g. "booking.accepted"
+    entity    = models.CharField(max_length=50)     # e.g. "booking"
+    entity_id = models.UUIDField()
+    before    = models.JSONField(null=True, blank=True, encoder=DjangoJSONEncoder)
+    after     = models.JSONField(null=True, blank=True, encoder=DjangoJSONEncoder)
+    ip        = models.GenericIPAddressField(null=True, blank=True)
+    at        = models.DateTimeField(default=timezone.now)
+
+    objects = AuditLogQuerySet.as_manager()
+
+    class Meta:
+        db_table = "audit_logs"
+        ordering = ("-at",)
+        indexes = [
+            models.Index(fields=("entity", "entity_id"), name="audit_entity_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.action} {self.entity}:{self.entity_id} at {self.at:%Y-%m-%d %H:%M:%S}"
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise TypeError("Audit log rows cannot be updated.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise TypeError("Audit log rows cannot be deleted.")
