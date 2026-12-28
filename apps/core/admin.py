@@ -1,6 +1,15 @@
 from django.contrib import admin
 
-from .models import AuditLog
+from .models import AuditLog, EmailLog
+
+
+class SoftDeleteAdmin(admin.ModelAdmin):
+    # Base for every BaseModel admin: staff see soft-deleted rows too (marked by deleted_at),
+    # because the default manager hides them.
+    def get_queryset(self, request):
+        qs = self.model.all_objects.all()
+        ordering = self.get_ordering(request)
+        return qs.order_by(*ordering) if ordering else qs
 
 
 @admin.register(AuditLog)
@@ -20,3 +29,12 @@ class AuditLogAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(EmailLog)
+class EmailLogAdmin(SoftDeleteAdmin):
+    list_display        = ("created_at", "template", "user", "booking", "status", "sent_at", "deleted_at")
+    list_filter         = ("template", "status")
+    search_fields       = ("user__email", "booking__reference", "provider_message_id")
+    list_select_related = ("user", "booking")
+    raw_id_fields       = ("user", "booking")

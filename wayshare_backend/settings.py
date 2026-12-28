@@ -48,6 +48,10 @@ INSTALLED_APPS = [
     "apps.core",
     "apps.accounts",
     "apps.rides",
+    "apps.trust",
+    "apps.payments",
+    "apps.parcels",
+    "apps.messaging",
 ]
 
 
