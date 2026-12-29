@@ -10,9 +10,26 @@ jobs:
   checks:
     runs-on: ubuntu-latest
 
+    # The same Postgres as compose.yaml, so tests run on the real database engine.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: wayshare
+          POSTGRES_USER: wayshare
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wayshare -d wayshare"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+
     env:
       DJANGO_SECRET_KEY: ci-only-not-a-real-secret
       DJANGO_DEBUG: "true"
+      DATABASE_URL: postgres://wayshare:ci-only-not-a-secret@localhost:5432/wayshare
 
     steps:
       - uses: actions/checkout@v4
@@ -35,3 +52,6 @@ jobs:
         run: |
           python manage.py spectacular --format openapi-json --file /tmp/openapi.json
           diff openapi.json /tmp/openapi.json
+
+      - name: Tests
+        run: python manage.py test

@@ -120,3 +120,26 @@ class AuditLog(models.Model):
 
     def delete(self, *args, **kwargs):
         raise TypeError("Audit log rows cannot be deleted.")
+
+
+class EmailStatus(models.TextChoices):
+    SENT   = "sent", "Sent"
+    FAILED = "failed", "Failed"
+
+
+class EmailLog(BaseModel):
+    # Phase 1. One row per transactional email, against its booking where there is one.
+    user                = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="email_logs")
+    booking             = models.ForeignKey("rides.Booking", on_delete=models.PROTECT, null=True, blank=True,
+                                            related_name="email_logs")
+    template            = models.CharField(max_length=100)    # e.g. "booking_accepted"
+    status              = models.CharField(max_length=10, choices=EmailStatus.choices)
+    provider_message_id = models.CharField(max_length=255, blank=True)
+    sent_at             = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "email_logs"
+        ordering = ("-created_at",)
+
+    def __str__(self):
+        return f"{self.template} to {self.user} ({self.status})"

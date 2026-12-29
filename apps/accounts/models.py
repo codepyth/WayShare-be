@@ -3,6 +3,7 @@ import pathlib
 import uuid
 from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin
 from django.db import models
+from django.db.models import Q
 from apps.core.models import BaseModel
 from .managers import UserManager
 
@@ -25,6 +26,7 @@ class User(BaseModel, AbstractBaseUser, PermissionsMixin):
     phone_verified_at  = models.DateTimeField(null=True, blank=True)
     licence_checked_at = models.DateTimeField(null=True, blank=True)
     id_verified_at     = models.DateTimeField(null=True, blank=True)
+    stripe_account_id  = models.CharField(max_length=255, null=True, blank=True)   # phase 3, Stripe Connect
 
     suspended_at       = models.DateTimeField(null=True, blank=True)
     suspended_reason   = models.TextField(blank=True)
@@ -39,6 +41,15 @@ class User(BaseModel, AbstractBaseUser, PermissionsMixin):
 
     class Meta:
         db_table = "users"
+        constraints = (
+            # One account per verified phone number (phase 2 legal rule). Blank and unverified
+            # numbers don't count, and neither do soft-deleted accounts.
+            models.UniqueConstraint(
+                fields=("phone",),
+                condition=Q(phone_verified_at__isnull=False, deleted_at__isnull=True) & ~Q(phone=""),
+                name="unique_verified_phone",
+            ),
+        )
 
     def __str__(self):
         return f"{self.name} <{self.email}>"
