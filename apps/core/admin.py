@@ -5,7 +5,10 @@ from .models import AuditLog, EmailLog
 
 class SoftDeleteAdmin(admin.ModelAdmin):
     # Base for every BaseModel admin: staff see soft-deleted rows too (marked by deleted_at),
-    # because the default manager hides them.
+    # because the default manager hides them. deleted_at is shown but never typed into a form:
+    # filling it in by hand would silently hide the row everywhere else.
+    readonly_fields = ("deleted_at",)
+
     def get_queryset(self, request):
         qs = self.model.all_objects.all()
         ordering = self.get_ordering(request)
