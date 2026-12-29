@@ -3,11 +3,30 @@
 # Local-only values below: nothing here is a real secret, and this setup is never a public server.
 
 services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: wayshare
+      POSTGRES_USER: wayshare
+      POSTGRES_PASSWORD: local-docker-only-not-a-secret
+    ports:
+      - "5432:5432"             # lets a local tool (psql, DBeaver) open the database
+    volumes:
+      - pg-data:/var/lib/postgresql   # the database survives restarts and rebuilds
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wayshare -d wayshare"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
   api:
     build: .
     command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"
     ports:
       - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy   # migrate only once Postgres accepts connections
     environment:
       DJANGO_SECRET_KEY: local-docker-only-not-a-secret
       DJANGO_DEBUG: "true"
@@ -15,12 +34,14 @@ services:
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,0.0.0.0,host.docker.internal
       CSRF_TRUSTED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
       FRONTEND_URL: http://localhost:3000
-      DATABASE_URL: sqlite:////app/data/db.sqlite3
+      DATABASE_URL: postgres://wayshare:local-docker-only-not-a-secret@db:5432/wayshare
     volumes:
       - .:/app                  # code changes reload without a rebuild
-      - db-data:/app/data       # the SQLite database survives restarts and rebuilds
       - media:/app/media        # uploaded photos
 
 volumes:
-  db-data:
+  pg-data:
   media:
+  # The SQLite volume used before Postgres. No service mounts it any more; it is kept, not
+  # deleted, so earlier local data isn't lost. Remove it yourself when you no longer need it.
+  db-data:
